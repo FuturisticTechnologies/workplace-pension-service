@@ -1,0 +1,58 @@
+# Safe local Docker defaults. Use settings.production.toml for a deployment.
+
+[app]
+env = "development"
+debug = true
+secret_key = "change-me-in-production-this-must-be-at-least-32-chars"
+cors_origins = "http://localhost:4200,http://127.0.0.1:4200"
+
+[local_admin]
+email = "admin@payrollfuturistic.co.uk"
+password = "Admin12345!"
+
+[database]
+url = "postgresql+asyncpg://payroll:payroll_dev_pwd@postgres:5432/payroll"
+url_sync = "postgresql+psycopg2://payroll:payroll_dev_pwd@postgres:5432/payroll"
+
+[redis]
+url = "redis://redis:6379/0"
+
+[jwt]
+algorithm = "HS256"
+access_token_expire_minutes = 30
+refresh_token_expire_days = 7
+
+[hmrc]
+base_url = "https://test-api.service.hmrc.gov.uk"
+client_id = ""
+client_secret = ""
+oauth_token_url = "https://test-api.service.hmrc.gov.uk/oauth/token"
+transaction_engine_submission_url = "https://test-transaction-engine.tax.service.gov.uk/submission"
+transaction_engine_poll_url = "https://test-transaction-engine.tax.service.gov.uk/poll"
+live_transaction_engine_submission_url = "https://transaction-engine.tax.service.gov.uk/submission"
+live_transaction_engine_poll_url = "https://transaction-engine.tax.service.gov.uk/poll"
+live_submissions_enabled = false
+
+[security]
+rti_envelope_encryption_key = ""
+auth_encryption_key = ""
+
+[oidc]
+enabled = false
+allowed_issuers = ""
+redirect_uri = "http://localhost:4200/api/v1/auth/oidc/callback"
+mfa_enforcement_enabled = false
+
+[pension.providers.dry_run]
+enabled = true
+sandbox = true
+
+[pension.providers.nest]
+enabled = true
+sandbox = true
+base_url = "https://sandbox.nestpensions.org.uk"
+
+[pension.providers.peoples_pension]
+enabled = true
+sandbox = true
+base_url = "https://sandbox.thepeoplespension.co.uk"

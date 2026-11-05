@@ -1,0 +1,58 @@
+# Production starter template. Copy to settings.production.toml, configure the
+# deployment secret references, and set APP_CONFIG_FILE=/app/config/settings.production.toml.
+# Never commit the copied file.
+
+[app]
+env = "production"
+debug = false
+secret_key = "env:APP_SECRET_KEY"
+cors_origins = "https://payroll.example.com"
+
+[local_admin]
+email = "admin@payroll.example.com"
+password = "env:LOCAL_ADMIN_PASSWORD"
+
+[database]
+url = "postgresql+asyncpg://USER:PASSWORD@postgres:5432/payroll"
+url_sync = "postgresql+psycopg2://USER:PASSWORD@postgres:5432/payroll"
+
+[redis]
+url = "redis://redis:6379/0"
+
+[jwt]
+algorithm = "HS256"
+access_token_expire_minutes = 30
+refresh_token_expire_days = 7
+
+[hmrc]
+base_url = "https://api.service.hmrc.gov.uk"
+client_id = "env:HMRC_CLIENT_ID"
+client_secret = "env:HMRC_CLIENT_SECRET"
+oauth_token_url = "https://api.service.hmrc.gov.uk/oauth/token"
+transaction_engine_submission_url = "https://transaction-engine.tax.service.gov.uk/submission"
+transaction_engine_poll_url = "https://transaction-engine.tax.service.gov.uk/poll"
+live_transaction_engine_submission_url = "https://transaction-engine.tax.service.gov.uk/submission"
+live_transaction_engine_poll_url = "https://transaction-engine.tax.service.gov.uk/poll"
+live_submissions_enabled = false
+
+[security]
+rti_envelope_encryption_key = "env:RTI_ENVELOPE_ENCRYPTION_KEY"
+auth_encryption_key = "env:AUTH_ENCRYPTION_KEY"
+
+[oidc]
+enabled = false
+allowed_issuers = ""
+redirect_uri = "https://payroll.example.com/api/v1/auth/oidc/callback"
+mfa_enforcement_enabled = true
+
+[pension.providers.nest]
+enabled = true
+sandbox = true
+base_url = "https://sandbox.nestpensions.org.uk"
+credential_secret_ref = "env:NEST_CLIENT_SECRET"
+
+[pension.providers.peoples_pension]
+enabled = true
+sandbox = true
+base_url = "https://sandbox.thepeoplespension.co.uk"
+credential_secret_ref = "env:PEOPLES_PENSION_CLIENT_SECRET"

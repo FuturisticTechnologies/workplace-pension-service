@@ -1,0 +1,38 @@
+[project]
+name = "payroll-futuristic-backend"
+version = "0.1.0"
+description = "UK-compliant payroll SaaS backend - FastAPI"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F", "W",   # pycodestyle + pyflakes
+  "I",             # isort
+  "B",             # bugbear
+  "UP",            # pyupgrade
+  "N",             # pep8-naming
+  "C4",            # comprehensions
+  "SIM",           # simplify
+  "RUF",           # ruff-specific
+]
+ignore = ["B008", "E501"]  # FastAPI defaults and existing dense declarations
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+# Alembic migration modules are executable schema DSLs; application modules and
+# migration environment code remain covered by the strict CI type check.
+exclude = "app[/\\\\]db[/\\\\]migrations[/\\\\]versions[/\\\\].*\\.py$"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q --tb=short"
