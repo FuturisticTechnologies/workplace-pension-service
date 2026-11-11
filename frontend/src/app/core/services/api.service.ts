@@ -81,6 +81,12 @@ export interface PensionScheme {
   updated_at: string;
 }
 
+export interface PensionSchemeUpdate {
+  name: string;
+  employee_rate: string;
+  employer_rate: string;
+}
+
 export interface PensionAssessment {
   id: string;
   employee_id: string;
@@ -777,6 +783,14 @@ export class ApiService {
 
   createPensionScheme(payload: Partial<PensionScheme>, idempotencyKey: string): Observable<PensionScheme> {
     return this.http.post<PensionScheme>(`${this.base}/pension/schemes`, payload, { headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+
+  updatePensionScheme(id: string, payload: PensionSchemeUpdate): Observable<PensionScheme> {
+    return this.http.put<PensionScheme>(`${this.base}/pension/schemes/${id}`, payload);
+  }
+
+  closePensionScheme(id: string): Observable<PensionScheme> {
+    return this.http.post<PensionScheme>(`${this.base}/pension/schemes/${id}/close`, {});
   }
 
   listPensionAssessments(): Observable<PensionAssessment[]> {
