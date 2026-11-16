@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import {
@@ -10,15 +10,16 @@ import {
   PensionMembership,
   PensionScheme,
 } from '../../core/services/api.service';
+import { PensionHistoryComponent } from './pension-history.component';
 
 @Component({
   selector: 'pf-pension',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, PensionHistoryComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
-      <header class="pf-page__header"><div><p class="pf-eyebrow">Milestone 9</p><h1>Workplace pensions</h1><p class="pf-muted">Assess workers, calculate qualifying-earnings contributions and review provider evidence.</p></div><button type="button" class="pf-secondary-button" (click)="load()">Refresh</button></header>
+      <header class="pf-page__header"><div><p class="pf-eyebrow">Milestone 9</p><h1>Workplace pensions</h1><p class="pf-muted">Assess workers, calculate qualifying-earnings contributions and review provider evidence.</p></div><button type="button" class="pf-secondary-button" (click)="refresh()">Refresh</button></header>
       @if (error()) { <p class="pf-error">{{ error() }}</p> } @if (message()) { <p class="pf-success">{{ message() }}</p> }
       <div class="pf-grid">
         <article class="pf-panel"><h2>Configure scheme</h2><form class="pf-form" [formGroup]="form" (ngSubmit)="createScheme()">
@@ -46,7 +47,7 @@ import {
           <button type="submit" [disabled]="submissionForm.invalid || submitting() || !payRunIds().length">{{ submitting() ? 'Submitting...' : 'Submit dry run' }}</button>
         </form></article>
       </div>
-      <article class="pf-panel"><div class="pf-section-title"><h2>Contribution evidence</h2><span class="pf-muted">{{ contributions().length }} records</span></div><div class="pf-table-wrap"><table class="pf-table"><thead><tr><th>Employee</th><th>Pay run</th><th>Qualifying earnings</th><th>Employee</th><th>Employer</th><th>Evidence hash</th></tr></thead><tbody>@for (contribution of contributions(); track contribution.id) { <tr><td>{{ employeeName(contribution.employee_id) }}</td><td>{{ contribution.pay_run_id | slice:0:8 }}</td><td>{{ contribution.qualifying_earnings }}</td><td>{{ contribution.employee_amount }}</td><td>{{ contribution.employer_amount }}</td><td>{{ contribution.calculation_hash | slice:0:16 }}</td></tr> } @empty { <tr><td colspan="6">No contribution evidence yet.</td></tr> }</tbody></table></div></article>
+      <pf-pension-history [employees]="employees()" [schemes]="schemes()" />
     </section>
   `,
   styles: [`
@@ -55,12 +56,14 @@ import {
 })
 export class PensionComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly history = viewChild(PensionHistoryComponent);
   readonly schemes = signal<PensionScheme[]>([]); readonly assessments = signal<PensionAssessment[]>([]); readonly memberships = signal<PensionMembership[]>([]); readonly contributions = signal<PensionContribution[]>([]); readonly employees = signal<Employee[]>([]); readonly saving = signal(false); readonly error = signal<string | null>(null); readonly message = signal<string | null>(null);
   readonly form = new FormGroup({ provider_code: new FormControl('nest', { nonNullable: true }), name: new FormControl('Primary workplace pension', { nonNullable: true, validators: [Validators.required] }), scheme_reference: new FormControl('', { nonNullable: true, validators: [Validators.required] }), employee_rate: new FormControl('0.05', { nonNullable: true, validators: [Validators.required] }), employer_rate: new FormControl('0.03', { nonNullable: true, validators: [Validators.required] }) });
   readonly postponementForm = new FormGroup({ employee_id: new FormControl('', { nonNullable: true, validators: [Validators.required] }), scheme_id: new FormControl('', { nonNullable: true, validators: [Validators.required] }), start_date: new FormControl(new Date().toISOString().slice(0, 10), { nonNullable: true, validators: [Validators.required] }), deferral_date: new FormControl('', { nonNullable: true, validators: [Validators.required] }), reason: new FormControl('New starter postponement', { nonNullable: true, validators: [Validators.required] }) });
   readonly submissionForm = new FormGroup({ scheme_id: new FormControl('', { nonNullable: true, validators: [Validators.required] }), pay_run_id: new FormControl('', { nonNullable: true, validators: [Validators.required] }) });
   readonly postponing = signal(false); readonly submitting = signal(false);
   ngOnInit(): void { this.load(); }
+  refresh(): void { this.load(); this.history()?.load(); }
   load(): void { this.error.set(null); this.api.listEmployees().subscribe({ next: (value) => { this.employees.set(value); if (!this.postponementForm.controls.employee_id.value && value.length) this.postponementForm.controls.employee_id.setValue(value[0].id); }, error: (err) => this.error.set(err?.error?.detail ?? 'Could not load employees') }); this.api.listPensionSchemes().subscribe({ next: (value) => { this.schemes.set(value); if (value.length) { this.postponementForm.controls.scheme_id.setValue(value[0].id); this.submissionForm.controls.scheme_id.setValue(value[0].id); } }, error: (err) => this.error.set(err?.error?.detail ?? 'Could not load schemes') }); this.api.listPensionAssessments().subscribe({ next: (value) => this.assessments.set(value), error: (err) => this.error.set(err?.error?.detail ?? 'Could not load assessments') }); this.api.listPensionMemberships().subscribe({ next: (value) => this.memberships.set(value), error: (err) => this.error.set(err?.error?.detail ?? 'Could not load memberships') }); this.api.listPensionContributions().subscribe({ next: (value) => { this.contributions.set(value); if (value.length) this.submissionForm.controls.pay_run_id.setValue(value[0].pay_run_id); }, error: (err) => this.error.set(err?.error?.detail ?? 'Could not load contributions') }); }
   createScheme(): void { if (this.form.invalid) return; this.saving.set(true); this.api.createPensionScheme(this.form.getRawValue(), crypto.randomUUID()).subscribe({ next: (value) => { this.schemes.update((items) => [...items, value]); this.message.set('Pension scheme configured.'); this.saving.set(false); }, error: (err) => { this.error.set(err?.error?.detail ?? 'Could not create scheme'); this.saving.set(false); } }); }
   employeeName(id: string): string { const employee = this.employees().find((item) => item.id === id); return employee ? `${employee.employee_number} - ${employee.first_name} ${employee.last_name}` : id.slice(0, 8); }
@@ -68,7 +71,7 @@ export class PensionComponent implements OnInit {
   optOut(employeeId: string): void { this.api.optOutPension(employeeId).subscribe({ next: (value) => { this.memberships.update((items) => items.map((item) => item.id === value.id ? value : item)); }, error: (err) => this.error.set(err?.error?.detail ?? 'Could not opt out') }); }
   optIn(employeeId: string): void { this.api.optInPension(employeeId).subscribe({ next: (value) => { this.memberships.update((items) => items.map((item) => item.id === value.id ? value : item)); }, error: (err) => this.error.set(err?.error?.detail ?? 'Could not opt in') }); }
   reEnrol(employeeId: string): void { this.api.reEnrolPension(employeeId).subscribe({ next: (value) => { this.memberships.update((items) => items.map((item) => item.id === value.id ? value : item)); this.message.set('Worker re-enrolled.'); }, error: (err) => this.error.set(err?.error?.detail ?? 'Could not re-enrol') }); }
-  createPostponement(): void { if (this.postponementForm.invalid) return; this.postponing.set(true); this.api.createPensionPostponement(this.postponementForm.getRawValue()).subscribe({ next: () => { this.message.set('Postponement recorded and notice evidence created.'); this.postponing.set(false); }, error: (err) => { this.error.set(err?.error?.detail ?? 'Could not record postponement'); this.postponing.set(false); } }); }
-  submitContributions(): void { if (this.submissionForm.invalid) return; this.submitting.set(true); this.api.submitPension({ ...this.submissionForm.getRawValue(), dry_run: true }, crypto.randomUUID()).subscribe({ next: (value) => { this.message.set(`Dry-run ${value.status}: ${value.provider_reference ?? 'no provider reference'}`); this.submitting.set(false); }, error: (err) => { this.error.set(err?.error?.detail ?? 'Could not submit contributions'); this.submitting.set(false); } }); }
+  createPostponement(): void { if (this.postponementForm.invalid) return; this.postponing.set(true); this.api.createPensionPostponement(this.postponementForm.getRawValue()).subscribe({ next: () => { this.message.set('Postponement recorded and notice evidence created.'); this.postponing.set(false); this.history()?.load(); }, error: (err) => { this.error.set(err?.error?.detail ?? 'Could not record postponement'); this.postponing.set(false); } }); }
+  submitContributions(): void { if (this.submissionForm.invalid) return; this.submitting.set(true); this.api.submitPension({ ...this.submissionForm.getRawValue(), dry_run: true }, crypto.randomUUID()).subscribe({ next: (value) => { this.message.set(`Dry-run ${value.status}: ${value.provider_reference ?? 'no provider reference'}`); this.submitting.set(false); this.history()?.load(); }, error: (err) => { this.error.set(err?.error?.detail ?? 'Could not submit contributions'); this.submitting.set(false); } }); }
   payRunIds(): string[] { return [...new Set(this.contributions().map((item) => item.pay_run_id))]; }
 }
