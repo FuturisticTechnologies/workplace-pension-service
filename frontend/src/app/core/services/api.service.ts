@@ -815,6 +815,13 @@ export class ApiService {
     });
   }
 
+  getContributionSchedule(schemeId: string, payRunId: string): Observable<Blob> {
+    return this.http.get(
+      `${this.base}/pension/schemes/${schemeId}/pay-runs/${payRunId}/contribution-schedule`,
+      { responseType: 'blob' },
+    );
+  }
+
   listPensionContributions(filter: PensionHistoryFilter = {}): Observable<PensionContribution[]> {
     return this.http.get<PensionContribution[]>(`${this.base}/pension/contributions`, {
       params: { ...filter },
