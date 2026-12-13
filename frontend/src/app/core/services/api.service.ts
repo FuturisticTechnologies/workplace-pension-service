@@ -767,6 +767,10 @@ export class ApiService {
     return this.http.get<Employee[]>(`${this.base}/employees`);
   }
 
+  getEmployee(id: string): Observable<Employee> {
+    return this.http.get<Employee>(`${this.base}/employees/${id}`);
+  }
+
   listTenants(): Observable<Tenant[]> {
     return this.http.get<Tenant[]>(`${this.base}/tenants`);
   }
@@ -799,12 +803,23 @@ export class ApiService {
     return this.http.post<PensionScheme>(`${this.base}/pension/schemes/${id}/close`, {});
   }
 
-  listPensionAssessments(): Observable<PensionAssessment[]> {
-    return this.http.get<PensionAssessment[]>(`${this.base}/pension/assessments`);
+  listPensionAssessments(employeeId?: string): Observable<PensionAssessment[]> {
+    return this.http.get<PensionAssessment[]>(`${this.base}/pension/assessments`, {
+      params: employeeId ? { employee_id: employeeId } : {},
+    });
   }
 
-  listPensionMemberships(): Observable<PensionMembership[]> {
-    return this.http.get<PensionMembership[]>(`${this.base}/pension/memberships`);
+  listPensionMemberships(employeeId?: string): Observable<PensionMembership[]> {
+    return this.http.get<PensionMembership[]>(`${this.base}/pension/memberships`, {
+      params: employeeId ? { employee_id: employeeId } : {},
+    });
+  }
+
+  getContributionSchedule(schemeId: string, payRunId: string): Observable<Blob> {
+    return this.http.get(
+      `${this.base}/pension/schemes/${schemeId}/pay-runs/${payRunId}/contribution-schedule`,
+      { responseType: 'blob' },
+    );
   }
 
   listPensionContributions(filter: PensionHistoryFilter = {}): Observable<PensionContribution[]> {
