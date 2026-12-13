@@ -1,13 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 import { ApiService, Employee } from '../../core/services/api.service';
 
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -49,7 +48,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
             <tbody>
               @for (e of employees(); track e.id) {
                 <tr>
-                  <td><a [routerLink]="['/employees', e.id]">{{ e.first_name }} {{ e.last_name }}</a></td>
+                  <td>{{ e.first_name }} {{ e.last_name }}</td>
                   <td>{{ e.email }}</td>
                   <td><code>{{ e.employee_number }}</code></td>
                   <td><code>{{ e.national_insurance_number }} / {{ e.ni_category }}</code></td>

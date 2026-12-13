@@ -12,12 +12,11 @@ import {
 } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { PensionHistoryComponent } from './pension-history.component';
-import { ScheduleExportComponent } from './schedule-export.component';
 
 @Component({
   selector: 'pf-pension',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, PensionHistoryComponent, ScheduleExportComponent],
+  imports: [CommonModule, ReactiveFormsModule, PensionHistoryComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -57,7 +56,6 @@ import { ScheduleExportComponent } from './schedule-export.component';
         </form></article>
         }
       </div>
-      <pf-schedule-export [schemes]="schemes()" />
       <pf-pension-history [employees]="employees()" [schemes]="schemes()" />
       }
     </section>
