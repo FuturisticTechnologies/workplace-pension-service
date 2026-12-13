@@ -137,6 +137,18 @@ export interface PensionSubmission {
   status: string;
   provider_reference: string | null;
   payload_hash: string;
+  created_at: string;
+}
+
+export interface PensionSchemeUpdate {
+  name: string;
+  employee_rate: string;
+  employer_rate: string;
+}
+
+export interface PensionHistoryFilter {
+  employee_id?: string;
+  pay_run_id?: string;
 }
 
 export interface PayFrequency {
@@ -779,6 +791,14 @@ export class ApiService {
     return this.http.post<PensionScheme>(`${this.base}/pension/schemes`, payload, { headers: { 'Idempotency-Key': idempotencyKey } });
   }
 
+  updatePensionScheme(id: string, payload: PensionSchemeUpdate): Observable<PensionScheme> {
+    return this.http.put<PensionScheme>(`${this.base}/pension/schemes/${id}`, payload);
+  }
+
+  closePensionScheme(id: string): Observable<PensionScheme> {
+    return this.http.post<PensionScheme>(`${this.base}/pension/schemes/${id}/close`, {});
+  }
+
   listPensionAssessments(): Observable<PensionAssessment[]> {
     return this.http.get<PensionAssessment[]>(`${this.base}/pension/assessments`);
   }
@@ -787,9 +807,16 @@ export class ApiService {
     return this.http.get<PensionMembership[]>(`${this.base}/pension/memberships`);
   }
 
-  listPensionContributions(payRunId?: string): Observable<PensionContribution[]> {
-    const suffix = payRunId ? `?pay_run_id=${encodeURIComponent(payRunId)}` : '';
-    return this.http.get<PensionContribution[]>(`${this.base}/pension/contributions${suffix}`);
+  listPensionContributions(filter: PensionHistoryFilter = {}): Observable<PensionContribution[]> {
+    return this.http.get<PensionContribution[]>(`${this.base}/pension/contributions`, {
+      params: { ...filter },
+    });
+  }
+
+  listPensionSubmissions(filter: PensionHistoryFilter = {}): Observable<PensionSubmission[]> {
+    return this.http.get<PensionSubmission[]>(`${this.base}/pension/submissions`, {
+      params: { ...filter },
+    });
   }
 
   optOutPension(employeeId: string): Observable<PensionMembership> {
@@ -800,8 +827,10 @@ export class ApiService {
     return this.http.post<PensionMembership>(`${this.base}/pension/memberships/${employeeId}/opt-in`, {});
   }
 
-  listPensionPostponements(): Observable<PensionPostponement[]> {
-    return this.http.get<PensionPostponement[]>(`${this.base}/pension/postponements`);
+  listPensionPostponements(filter: PensionHistoryFilter = {}): Observable<PensionPostponement[]> {
+    return this.http.get<PensionPostponement[]>(`${this.base}/pension/postponements`, {
+      params: filter.employee_id ? { employee_id: filter.employee_id } : {},
+    });
   }
 
   reEnrolPension(employeeId: string): Observable<PensionMembership> {

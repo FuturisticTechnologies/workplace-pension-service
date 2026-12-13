@@ -47,9 +47,11 @@ import { AuthService } from './core/services/auth.service';
           >
             Statutory payments
           </a>
-          <a routerLink="/pension" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
-            Workplace pensions
-          </a>
+          @if (auth.authenticated() && auth.hasPermission('pension:read')) {
+            <a routerLink="/pension" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+              Workplace pensions
+            </a>
+          }
           <a routerLink="/health" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
             System health
           </a>

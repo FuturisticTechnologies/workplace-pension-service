@@ -54,6 +54,12 @@ export class AuthService {
     return this.token() !== null;
   }
 
+  // Only drives what the UI shows; the API enforces permissions on every request.
+  hasPermission(permission: string): boolean {
+    const token = this.token();
+    return Boolean(token && this.decodeJwtPayload(token)?.permissions?.includes(permission));
+  }
+
   login(payload: LoginPayload): Observable<TokenResponse> {
     return this.http.get<CsrfTokenResponse>(`${this.base}/auth/csrf`).pipe(
       switchMap((csrf) =>
@@ -94,7 +100,7 @@ export class AuthService {
     return payload.exp * 1000 > Date.now() + TOKEN_EXPIRY_SKEW_MS;
   }
 
-  private decodeJwtPayload(token: string): { exp?: number } | null {
+  private decodeJwtPayload(token: string): { exp?: number; permissions?: string[] } | null {
     const payload = token.split('.')[1];
     if (!payload) {
       return null;
@@ -102,7 +108,7 @@ export class AuthService {
     try {
       const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
       const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
-      return JSON.parse(atob(padded)) as { exp?: number };
+      return JSON.parse(atob(padded)) as { exp?: number; permissions?: string[] };
     } catch {
       return null;
     }
