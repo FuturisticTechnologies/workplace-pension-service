@@ -64,6 +64,20 @@ export interface TenantUpdate {
   status?: string;
 }
 
+export interface MfaStatus {
+  enabled: boolean;
+}
+
+export interface MfaSetup {
+  secret: string;
+  otpauth_uri: string;
+}
+
+export interface MfaVerifyResult {
+  enabled: boolean;
+  recovery_codes: string[];
+}
+
 export interface PensionScheme {
   id: string;
   tenant_id: string;
@@ -1086,5 +1100,17 @@ export class ApiService {
     return this.http.get<RtiSubmissionEvent[]>(
       `${this.base}/rti/submissions/${submissionId}/events`,
     );
+  }
+
+  getMfaStatus(): Observable<MfaStatus> {
+    return this.http.get<MfaStatus>(`${this.base}/auth/mfa/status`);
+  }
+
+  setupMfa(): Observable<MfaSetup> {
+    return this.http.post<MfaSetup>(`${this.base}/auth/mfa/setup`, {});
+  }
+
+  verifyMfa(code: string): Observable<MfaVerifyResult> {
+    return this.http.post<MfaVerifyResult>(`${this.base}/auth/mfa/verify`, { code });
   }
 }
