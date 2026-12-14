@@ -40,7 +40,7 @@ from app.models.payroll import (
     PayrollRun,
     PayrollRunLine,
 )
-from app.models.pension import PensionContribution
+from app.models.pension import PensionContribution, PensionRefund
 from app.models.statutory_payments import StatutoryPaymentAllocation
 from app.schemas.payroll import PayrollAdjustmentCreate, PayRunCreate
 
@@ -159,6 +159,17 @@ async def calculate_and_persist_pay_run(
     paye_reference = await _paye_reference(db, payload.tax_year)
     ni_reference = await _ni_reference(db, payload.tax_year)
 
+    refund_result = await db.execute(
+        select(PensionRefund).where(
+            PensionRefund.tenant_id == tenant_id,
+            PensionRefund.status == "pending",
+            PensionRefund.employee_id.in_({employee.id for employee, _contract in eligible_rows}),
+        )
+    )
+    refunds: dict[UUID, list[PensionRefund]] = defaultdict(list)
+    for refund in refund_result.scalars().all():
+        refunds[refund.employee_id].append(refund)
+
     total_gross = Decimal("0.00")
     total_paye_tax = Decimal("0.00")
     total_employee_ni = Decimal("0.00")
@@ -183,9 +194,20 @@ async def calculate_and_persist_pay_run(
             ni_reference,
             statutory_allocations.get(employee.id, []),
             created_by_user_id,
+            refunds.get(employee.id, []),
         )
         db.add(line)
         await db.flush()
+        for refund in refunds.get(employee.id, []):
+            refund.status = "applied"
+            refund.pay_run_id = pay_run.id
+            refund.pay_run_line_id = line.id
+            refund.evidence = {**refund.evidence, "pay_run_id": str(pay_run.id), "pay_run_line_id": str(line.id)}
+            contribution_ids = [UUID(i) for i in refund.evidence.get("contribution_ids", [])]
+            if contribution_ids:
+                applied = await db.execute(select(PensionContribution).where(PensionContribution.id.in_(contribution_ids)))
+                for contribution in applied.scalars().all():
+                    contribution.status = "refunded"
         if line.pension_scheme_id is not None:
             contribution_result = await db.execute(
                 select(PensionContribution).where(
@@ -235,6 +257,7 @@ async def calculate_and_persist_pay_run(
         lines,
         line_items,
         statutory_allocations=statutory_allocations,
+        pension_refunds=[r for items_ in refunds.values() for r in items_],
         created_by_user_id=created_by_user_id,
         created_at=now,
     )
@@ -353,7 +376,10 @@ async def _calculate_employee_line(
     ni_reference: NationalInsuranceReference,
     statutory_allocations: list[StatutoryPaymentAllocation],
     created_by_user_id: UUID | None,
+    pension_refunds: list[PensionRefund] | None = None,
 ) -> tuple[PayrollRunLine, list[PayrollLineItem]]:
+    refund_employee = _money(sum((r.employee_amount for r in pension_refunds or []), Decimal("0.00")))
+    refund_employer = _money(sum((r.employer_amount for r in pension_refunds or []), Decimal("0.00")))
     annual_salary = contract.annual_salary or Decimal("0.00")
     base_salary = _money(annual_salary / periods_per_year)
     earnings = _money(
@@ -378,7 +404,7 @@ async def _calculate_employee_line(
     statutory_contract_pay_offset = _statutory_contract_pay_offset(
         payload, statutory_allocations, base_salary
     )
-    gross = _money(base_salary + earnings + statutory_earnings - statutory_contract_pay_offset)
+    gross = _money(base_salary + earnings + statutory_earnings - statutory_contract_pay_offset + refund_employee)
     pension = await calculate_and_persist_pension(
         db,
         tenant_id,
@@ -422,6 +448,7 @@ async def _calculate_employee_line(
             )
             + statutory_earnings
             - statutory_contract_pay_offset
+            + refund_employee
             - sum(
                 (
                     adjustment.amount
@@ -494,7 +521,7 @@ async def _calculate_employee_line(
         employee_name=f"{employee.first_name} {employee.last_name}",
         base_salary=base_salary,
         additional_earnings=_money(
-            earnings + statutory_earnings - statutory_contract_pay_offset
+            earnings + statutory_earnings - statutory_contract_pay_offset + refund_employee
         ),
         gross_pay=gross,
         taxable_pay=paye.taxable_pay,
@@ -518,7 +545,7 @@ async def _calculate_employee_line(
         employer_ni_paid_to_date=national_insurance.employer_ni_paid_to_date,
         qualifying_earnings=pension.qualifying_earnings,
         employee_pension=pension.employee_amount,
-        employer_pension=pension.employer_amount,
+        employer_pension=_money(pension.employer_amount - refund_employer),
         pension_scheme_id=pension.scheme_id,
         total_deductions=total_deductions,
         net_pay=net,
@@ -640,6 +667,39 @@ async def _calculate_employee_line(
             source="national_insurance",
         )
     )
+    for refund in pension_refunds or []:
+        items.append(
+            PayrollLineItem(
+                tenant_id=tenant_id,
+                pay_run_id=pay_run_id,
+                pay_run_line_id=pay_run_id,
+                employee_id=employee.id,
+                item_type="earning",
+                code="PENSION_REFUND",
+                description=f"Pension opt-out refund (membership {refund.membership_id})",
+                amount=_money(refund.employee_amount),
+                taxable=True,
+                pensionable=False,
+                niable=False,
+                source="pension_refund",
+            )
+        )
+        items.append(
+            PayrollLineItem(
+                tenant_id=tenant_id,
+                pay_run_id=pay_run_id,
+                pay_run_line_id=pay_run_id,
+                employee_id=employee.id,
+                item_type="employer_contribution",
+                code="PENSION_ER_REVERSAL",
+                description=f"Employer pension reversal (membership {refund.membership_id})",
+                amount=_money(-refund.employer_amount),
+                taxable=False,
+                pensionable=False,
+                niable=False,
+                source="pension_refund",
+            )
+        )
     if pension.employee_amount > 0:
         items.append(
             PayrollLineItem(
@@ -833,6 +893,7 @@ async def _append_ledger_entry(
     line_items: list[PayrollLineItem],
     statutory_allocations: dict[UUID, list[StatutoryPaymentAllocation]],
     *,
+    pension_refunds: list[PensionRefund] | None = None,
     created_by_user_id: UUID | None,
     created_at: datetime,
 ) -> PayrollLedgerEntry:
@@ -854,6 +915,7 @@ async def _append_ledger_entry(
         lines,
         line_items,
         statutory_allocations,
+        pension_refunds or [],
     )
     payload_hash = _hash_json(payload)
     entry_hash = sha256(
@@ -903,6 +965,7 @@ def _ledger_payload(
     lines: list[PayrollRunLine],
     line_items: list[PayrollLineItem],
     statutory_allocations: dict[UUID, list[StatutoryPaymentAllocation]],
+    pension_refunds: list[PensionRefund],
 ) -> dict[str, object]:
     items_by_employee: dict[UUID, list[PayrollLineItem]] = defaultdict(list)
     for item in line_items:
@@ -987,6 +1050,17 @@ def _ledger_payload(
                 ],
             }
             for line in lines
+        ],
+        "pension_refunds": [
+            {
+                "refund_id": str(refund.id),
+                "membership_id": str(refund.membership_id),
+                "employee_id": str(refund.employee_id),
+                "pay_run_line_id": str(refund.pay_run_line_id) if refund.pay_run_line_id else None,
+                "employee_amount": str(refund.employee_amount),
+                "employer_amount": str(refund.employer_amount),
+            }
+            for refund in pension_refunds
         ],
         "statutory_allocations": [
             {
