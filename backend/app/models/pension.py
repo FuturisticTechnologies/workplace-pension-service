@@ -131,6 +131,21 @@ class PensionContribution(UUIDPkMixin, TimestampMixin, Base):
     evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
 
 
+class PensionRefund(UUIDPkMixin, TimestampMixin, Base):
+    __tablename__ = "pension_refunds"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    membership_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pension_memberships.id", ondelete="CASCADE"), nullable=False, index=True)
+    scheme_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pension_schemes.id", ondelete="RESTRICT"), nullable=False, index=True)
+    employee_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    employer_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    pay_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pay_runs.id", ondelete="SET NULL"), nullable=True, index=True)
+    pay_run_line_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("payroll_run_lines.id", ondelete="SET NULL"), nullable=True)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+
 class PensionSubmissionBatch(UUIDPkMixin, TimestampMixin, Base):
     __tablename__ = "pension_submission_batches"
     __table_args__ = (UniqueConstraint("tenant_id", "scheme_id", "idempotency_key", name="uq_pension_batch_idempotency"),)
