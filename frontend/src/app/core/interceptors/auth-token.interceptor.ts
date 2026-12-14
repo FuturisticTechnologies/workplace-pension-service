@@ -12,6 +12,7 @@ const PROTECTED_API_PATHS = [
   '/pay-runs',
   '/rti',
   '/framework',
+  '/auth/mfa',
 ];
 
 export const authTokenInterceptor: HttpInterceptorFn = (req, next) => {
