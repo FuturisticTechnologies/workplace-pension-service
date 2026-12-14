@@ -206,8 +206,8 @@ async def calculate_and_persist_pay_run(
             contribution_ids = [UUID(i) for i in refund.evidence.get("contribution_ids", [])]
             if contribution_ids:
                 applied = await db.execute(select(PensionContribution).where(PensionContribution.id.in_(contribution_ids)))
-                for contribution in applied.scalars().all():
-                    contribution.status = "refunded"
+                for refunded in applied.scalars().all():
+                    refunded.status = "refunded"
         if line.pension_scheme_id is not None:
             contribution_result = await db.execute(
                 select(PensionContribution).where(
