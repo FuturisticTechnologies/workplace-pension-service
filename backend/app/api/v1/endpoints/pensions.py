@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from uuid import UUID
 
@@ -23,6 +24,7 @@ from app.models.pension import (
     PensionContribution,
     PensionMembership,
     PensionPostponement,
+    PensionRefund,
     PensionScheme,
     PensionSubmissionBatch,
     PensionSubmissionEvent,
@@ -116,6 +118,36 @@ async def opt_out(employee_id: UUID, access: AccessContext = Depends(require_per
         raise HTTPException(status_code=409, detail="The statutory opt-out window has closed")
     membership.status = "opted_out"
     membership.opt_out_date = date.today()
+    contributions = (
+        await access.db.execute(
+            select(PensionContribution).where(
+                PensionContribution.tenant_id == tenant_id,
+                PensionContribution.employee_id == employee_id,
+                PensionContribution.scheme_id == membership.scheme_id,
+                PensionContribution.status == "calculated",
+            )
+        )
+    ).scalars().all()
+    employee_total = sum((c.employee_amount for c in contributions), Decimal("0.00"))
+    employer_total = sum((c.employer_amount for c in contributions), Decimal("0.00"))
+    if contributions:
+        for contribution in contributions:
+            contribution.status = "refund_pending"
+        access.db.add(
+            PensionRefund(
+                tenant_id=tenant_id,
+                employee_id=employee_id,
+                membership_id=membership.id,
+                scheme_id=membership.scheme_id,
+                employee_amount=employee_total,
+                employer_amount=employer_total,
+                evidence={
+                    "membership_id": str(membership.id),
+                    "opt_out_date": membership.opt_out_date.isoformat(),
+                    "contribution_ids": [str(c.id) for c in contributions],
+                },
+            )
+        )
     access.db.add(AuditLog(actor_user_id=access.user.id, event_type="pension.membership_opted_out", entity_type="pension_membership", entity_id=str(membership.id), payload={"employee_id": str(employee_id)}))
     await access.db.commit()
     await access.db.refresh(membership)
@@ -131,6 +163,11 @@ async def opt_in(employee_id: UUID, access: AccessContext = Depends(require_perm
         raise HTTPException(status_code=404, detail="Pension membership does not exist; create it through a pay-run assessment")
     membership.status = "active"
     membership.opt_out_date = None
+    pending = await access.db.execute(select(PensionRefund).where(PensionRefund.membership_id == membership.id, PensionRefund.status == "pending"))
+    for refund in pending.scalars().all():
+        refund.status = "cancelled"
+        for contribution in (await access.db.execute(select(PensionContribution).where(PensionContribution.id.in_([UUID(i) for i in refund.evidence.get("contribution_ids", [])])))).scalars().all():
+            contribution.status = "calculated"
     access.db.add(AuditLog(actor_user_id=access.user.id, event_type="pension.membership_opted_in", entity_type="pension_membership", entity_id=str(membership.id), payload={"employee_id": str(employee_id)}))
     await access.db.commit()
     await access.db.refresh(membership)
