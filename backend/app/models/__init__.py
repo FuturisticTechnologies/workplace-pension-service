@@ -30,6 +30,7 @@ from app.models.pension import (  # noqa: F401
     PensionMembership,
     PensionPostponement,
     PensionRateReference,
+    PensionRefund,
     PensionScheme,
     PensionSubmissionBatch,
     PensionSubmissionEvent,

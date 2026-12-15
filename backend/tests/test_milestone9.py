@@ -142,6 +142,28 @@ def test_pension_assessment_contribution_and_dry_run_submission(
     opted_out = client.post(f"/api/v1/pension/memberships/{employee_body['id']}/opt-out", headers=auth_headers)
     assert opted_out.status_code == 200
     assert opted_out.json()["status"] == "opted_out"
+
+    refund_run = client.post(
+        "/api/v1/pay-runs",
+        json={
+            "tax_year": 2026,
+            "period_number": 2,
+            "pay_frequency": "monthly",
+            "period_start": "2026-12-11",
+            "period_end": "2027-01-10",
+            "payment_date": "2027-01-10",
+            "employee_ids": [employee_body["id"]],
+            "adjustments": [],
+        },
+        headers=auth_headers | {"Idempotency-Key": f"m9-refund-run-{uuid4()}"},
+    )
+    assert refund_run.status_code == 201, refund_run.text
+    refund_line = refund_run.json()["lines"][0]
+    assert Decimal(refund_line["employee_pension"]) == Decimal("0.00")
+    assert Decimal(refund_line["employer_pension"]) == Decimal("-110.07")
+    refund_item = next(i for i in refund_line["items"] if i["code"] == "PENSION_REFUND")
+    assert Decimal(refund_item["amount"]) == Decimal("183.45")
+
     opted_in = client.post(f"/api/v1/pension/memberships/{employee_body['id']}/opt-in", headers=auth_headers)
     assert opted_in.status_code == 200
     assert opted_in.json()["status"] == "active"
