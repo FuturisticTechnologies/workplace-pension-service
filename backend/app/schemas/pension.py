@@ -145,3 +145,22 @@ class PensionSubmissionRead(BaseModel):
     provider_reference: str | None
     response_evidence: dict[str, object]
     created_at: datetime
+
+
+class PensionNoticeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    tenant_id: UUID
+    employee_id: UUID
+    notice_type: str
+    worker_category: str
+    trigger_date: date
+    due_date: date
+    status: str
+    issued_at: datetime | None
+    subject: str
+    body: str
+
+
+class PensionNoticeOverdueRead(PensionNoticeRead):
+    days_overdue: int
