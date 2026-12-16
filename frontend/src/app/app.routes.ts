@@ -58,6 +58,13 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./features/pension/pension.component').then((m) => m.PensionComponent),
   },
   {
+    path: 'security/mfa',
+    canActivate: [authGuard],
+    canDeactivate: [(component: { canLeave(): boolean }) => component.canLeave()],
+    loadComponent: () =>
+      import('./features/security/mfa-setup.component').then((m) => m.MfaSetupComponent),
+  },
+  {
     path: 'health',
     loadComponent: () =>
       import('./features/health/health.component').then((m) => m.HealthComponent),
