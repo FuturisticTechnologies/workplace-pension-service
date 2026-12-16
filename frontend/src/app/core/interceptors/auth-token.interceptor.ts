@@ -12,6 +12,7 @@ const PROTECTED_API_PATHS = [
   '/pay-runs',
   '/rti',
   '/framework',
+  '/auth/mfa',
 ];
 
 export const authTokenInterceptor: HttpInterceptorFn = (req, next) => {
@@ -48,7 +49,11 @@ export const authTokenInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req.clone({ setHeaders: headers })).pipe(
     catchError((error: unknown) => {
-      if (error instanceof HttpErrorResponse && error.status === 401) {
+      // A wrong MFA code is also a 401, but the session is still valid.
+      const wrongMfaCode =
+        req.url.endsWith('/auth/mfa/verify') &&
+        (error as HttpErrorResponse).error?.detail === 'Invalid MFA code';
+      if (error instanceof HttpErrorResponse && error.status === 401 && !wrongMfaCode) {
         auth.logout();
         void router.navigateByUrl('/login');
       }
