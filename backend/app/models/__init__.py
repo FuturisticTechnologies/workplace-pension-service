@@ -28,6 +28,7 @@ from app.models.pension import (  # noqa: F401
     PensionAssessment,
     PensionContribution,
     PensionMembership,
+    PensionNotice,
     PensionPostponement,
     PensionRateReference,
     PensionRefund,

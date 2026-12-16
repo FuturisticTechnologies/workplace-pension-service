@@ -10,6 +10,7 @@ from app.core.auth_mfa import totp_code, verify_totp
 from app.core.database import AsyncSessionLocal, set_tenant_context
 from app.core.payroll_framework import DEFAULT_TENANT_ID
 from app.core.pension import DEFAULT_PERIOD_THRESHOLDS, _assess_worker
+from app.core.pension_notices import build_notice, notice_type_for
 from app.models.identity import MfaCredential, MfaRecoveryCode
 from app.models.user import User
 from app.schemas.pension import PensionPostponementCreate
@@ -45,6 +46,14 @@ def test_postponement_uses_calendar_three_month_limit() -> None:
     assert valid.deferral_date.isoformat() == "2026-04-30"
     with pytest.raises(ValueError):
         PensionPostponementCreate(**common, deferral_date="2026-05-01")
+
+
+def test_notice_type_and_six_week_deadline() -> None:
+    assert notice_type_for("eligible", "eligible_jobholder") == "enrolment"
+    assert notice_type_for("entitled", "entitled_worker") == "entitled"
+    assert notice_type_for("incomplete", "incomplete") is None
+    notice = build_notice(tenant_id=uuid4(), employee_id=uuid4(), notice_type="enrolment", worker_category="eligible_jobholder", trigger_date=date(2026, 1, 1))
+    assert notice.due_date == date(2026, 2, 12)
 
 
 def test_pension_trigger_is_inclusive() -> None:

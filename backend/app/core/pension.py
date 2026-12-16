@@ -12,6 +12,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.pension_notices import build_notice, notice_type_for
 from app.models.employee import Employee
 from app.models.payroll import PayPeriod
 from app.models.pension import (
@@ -266,6 +267,17 @@ async def calculate_and_persist_pension(
                 evidence=evidence,
             )
         )
+        notice_type = notice_type_for(assessment_status, worker_category)
+        if notice_type is not None:
+            db.add(
+                build_notice(
+                    tenant_id=tenant_id,
+                    employee_id=employee.id,
+                    notice_type=notice_type,
+                    worker_category=worker_category,
+                    trigger_date=payload.payment_date,
+                )
+            )
 
     if membership is None and assessment_status == "eligible":
         employee_rate = Decimal(str(scheme.employee_rate))

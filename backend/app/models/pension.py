@@ -170,3 +170,19 @@ class PensionSubmissionEvent(UUIDPkMixin, Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PensionNotice(UUIDPkMixin, TimestampMixin, Base):
+    __tablename__ = "pension_notices"
+    __table_args__ = (UniqueConstraint("tenant_id", "employee_id", "notice_type", "trigger_date", name="uq_pension_notice_employee_type_date"),)
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    notice_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    worker_category: Mapped[str] = mapped_column(String(32), nullable=False)
+    trigger_date: Mapped[date] = mapped_column(Date, nullable=False)
+    due_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(String(2000), nullable=False)

@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.core.database import set_tenant_context
+from app.core.pension_notices import build_notice, issue_notice
 from app.core.pension_adapters import adapter_for, contribution_payload
 from app.core.rbac import AccessContext, require_permission
 from app.core.tenancy import resolve_tenant_id
@@ -23,6 +24,7 @@ from app.models.pension import (
     PensionAssessment,
     PensionContribution,
     PensionMembership,
+    PensionNotice,
     PensionPostponement,
     PensionRefund,
     PensionScheme,
@@ -33,6 +35,8 @@ from app.schemas.pension import (
     PensionAssessmentRead,
     PensionContributionRead,
     PensionMembershipRead,
+    PensionNoticeOverdueRead,
+    PensionNoticeRead,
     PensionPostponementCreate,
     PensionPostponementRead,
     PensionSchemeCreate,
@@ -190,6 +194,7 @@ async def re_enrol(employee_id: UUID, access: AccessContext = Depends(require_pe
     membership.last_reenrolment_date = today
     membership.opt_out_deadline = today + timedelta(days=30)
     membership.opt_out_date = None
+    access.db.add(build_notice(tenant_id=tenant_id, employee_id=employee_id, notice_type="re_enrolment", worker_category="eligible_jobholder", trigger_date=today))
     access.db.add(AuditLog(actor_user_id=access.user.id, event_type="pension.membership_re_enrolled", entity_type="pension_membership", entity_id=str(membership.id), payload={"employee_id": str(employee_id)}))
     await access.db.commit()
     await access.db.refresh(membership)
@@ -203,10 +208,11 @@ async def create_postponement(payload: PensionPostponementCreate, access: Access
     scheme = await access.db.get(PensionScheme, payload.scheme_id)
     if employee is None or scheme is None or employee.tenant_id != tenant_id or scheme.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail="Employee or pension scheme not found")
-    postponement = PensionPostponement(**payload.model_dump(), tenant_id=tenant_id, notice_sent_at=datetime.now(UTC), created_by_user_id=access.user.id)
+    postponement = PensionPostponement(**payload.model_dump(), tenant_id=tenant_id, created_by_user_id=access.user.id)
     access.db.add(postponement)
     try:
         await access.db.flush()
+        access.db.add(build_notice(tenant_id=tenant_id, employee_id=employee.id, notice_type="postponement", worker_category="eligible_jobholder", trigger_date=postponement.start_date))
         access.db.add(AuditLog(actor_user_id=access.user.id, event_type="pension.postponement_created", entity_type="pension_postponement", entity_id=str(postponement.id), payload={"employee_id": str(employee.id), "deferral_date": postponement.deferral_date.isoformat()}))
         await access.db.commit()
         await access.db.refresh(postponement)
@@ -281,3 +287,35 @@ async def create_submission(
             raise HTTPException(status_code=409, detail="Idempotency-Key was already used for a different pay run") from exc
         batch = existing_batch
     return PensionSubmissionRead.model_validate(batch)
+
+
+@router.get("/notices", response_model=list[PensionNoticeRead])
+async def list_notices(employee_id: UUID | None = None, access: AccessContext = Depends(require_permission("pension:read"))) -> list[PensionNoticeRead]:
+    tenant_id = await _tenant(access)
+    stmt = select(PensionNotice).where(PensionNotice.tenant_id == tenant_id).order_by(PensionNotice.due_date)
+    if employee_id is not None:
+        stmt = stmt.where(PensionNotice.employee_id == employee_id)
+    result = await access.db.execute(stmt.limit(500))
+    return [PensionNoticeRead.model_validate(item) for item in result.scalars().all()]
+
+
+@router.get("/notices/overdue", response_model=list[PensionNoticeOverdueRead])
+async def overdue_notices(access: AccessContext = Depends(require_permission("pension:read"))) -> list[PensionNoticeOverdueRead]:
+    tenant_id = await _tenant(access)
+    today = date.today()
+    result = await access.db.execute(
+        select(PensionNotice).where(PensionNotice.tenant_id == tenant_id, PensionNotice.status == "pending", PensionNotice.due_date < today).order_by(PensionNotice.due_date).limit(500)
+    )
+    return [PensionNoticeOverdueRead(**PensionNoticeRead.model_validate(item).model_dump(), days_overdue=(today - item.due_date).days) for item in result.scalars().all()]
+
+
+@router.post("/notices/{notice_id}/issue", response_model=PensionNoticeRead)
+async def issue_pension_notice(notice_id: UUID, access: AccessContext = Depends(require_permission("pension:manage"))) -> PensionNoticeRead:
+    tenant_id = await _tenant(access)
+    notice = await access.db.get(PensionNotice, notice_id)
+    if notice is None or notice.tenant_id != tenant_id:
+        raise HTTPException(status_code=404, detail="Pension notice not found")
+    await issue_notice(access.db, notice, access.user.id)
+    await access.db.commit()
+    await access.db.refresh(notice)
+    return PensionNoticeRead.model_validate(notice)
