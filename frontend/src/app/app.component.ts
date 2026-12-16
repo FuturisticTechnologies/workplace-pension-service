@@ -52,7 +52,12 @@ import { AuthService } from './core/services/auth.service';
               Workplace pensions
             </a>
           }
-          <a routerLink="/health" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+          @if (auth.authenticated() && auth.hasPermission('auth:mfa:manage')) {
+            <a routerLink="/security/mfa" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+              Two-step verification
+            </a>
+          }
+          <a routerLink="/health"routerLinkActive="pf-nav__item--active" class="pf-nav__item">
             System health
           </a>
         </nav>
